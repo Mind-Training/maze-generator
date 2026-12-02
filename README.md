@@ -98,4 +98,20 @@ Se mantiene `app.py` como wrapper mínimo para ejecutar una generación local po
 
 ## Publicación
 
-El repositorio incluye un workflow base en `.github/workflows/python-publish.yml` para construir y publicar el paquete cuando se publique un release en GitHub o al ejecutar manualmente el workflow.
+El workflow `.github/workflows/python-publish.yml` ejecuta las pruebas y construye wheel y sdist al subir a `main` o al ejecutarlo manualmente. Las distribuciones quedan en el artefacto `mazegen-dist` y se adjuntan al release de GitHub. Este flujo no publica en PyPI.
+
+La versión de la API se fija por tag Git (por ejemplo, `v0.4.0`). `mazegen.__version__` y `pyproject.toml` comparten la misma versión.
+
+## Calidad y generación acotada (0.4.0)
+
+`MazeBoardGenerator.generate()` es responsable también del fallback: evita la recursión sobre tableros grandes, mezcla el recorrido mediante movimientos backbite y abre alternativas sólo después de probar unicidad en regiones de hasta 64 celdas. Los puentes entre regiones preservan la prueba global.
+
+En tableros de al menos 4×4 con suficientes celdas vacías se exige un mínimo de decisiones contra celdas no visitadas y la próxima letra, además de limitar los tramos obligatorios y los pasos rectos. La colocación respeta `max_empty_run` también en el fallback. Los límites de paredes describen la búsqueda preferida; el fallback puede relajarlos para conservar unicidad y calidad. Los niveles diferenciados de dificultad del fallback siguen pendientes.
+
+`route_choice_metrics(board)` devuelve `decision_steps` y `max_forced_run`. Para reproducir la muestra de 120 tableros de 8×8 con palabras de 10 y 11 letras:
+
+```bash
+python -m scripts.validate_generation output/maze-sample
+```
+
+La muestra escribe JSON y una galería HTML con recorridos opcionales, y comprueba la solución única con el solver independiente.

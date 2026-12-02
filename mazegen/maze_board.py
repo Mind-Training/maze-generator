@@ -54,6 +54,11 @@ class MazeBoardGenerator:
         self.grid_edges: Set[Edge] = self._all_grid_edges()
 
     def generate(self) -> BoardDict:
+        from .quality import generate_quality_board
+
+        return generate_quality_board(self)
+
+    def _generate_candidate(self) -> BoardDict:
         if self.config.wall_target is not None:
             return self._generate_unique()
         for _ in range(self.config.max_graph_attempts):
@@ -298,7 +303,7 @@ class MazeBoardGenerator:
         return len(seen) == len(unvisited)
 
     def _degree_map(self, edges: Set[Edge]) -> Dict[Coordinate, int]:
-        degrees = {cell: 0 for cell in self.cells}
+        degrees = dict.fromkeys(self.cells, 0)
         for edge in edges:
             a, b = tuple(edge)
             degrees[a] += 1
@@ -454,6 +459,25 @@ class MazeBoardGenerator:
         if word_len > path_len:
             raise ValueError("word_len no puede ser mayor que path_len")
 
+        if self.config.max_empty_run is not None:
+            max_step = self.config.max_empty_run + 1
+            gaps = word_len - 1
+            if gaps < 1 or path_len - 1 > gaps * max_step:
+                raise ValueError("The word is too short for the maximum empty run.")
+            indices = [0]
+            for remaining in range(gaps - 1, -1, -1):
+                distance = path_len - 1 - indices[-1]
+                low = max(1, distance - remaining * max_step)
+                high = min(max_step, distance - remaining)
+                # Prefer even coverage with jitter, while reserving enough
+                # room for the remaining letters under the empty-run limit.
+                ideal = round((gaps - remaining) * (path_len - 1) / gaps)
+                candidate = ideal + self.random.randint(-2, 2)
+                indices.append(
+                    max(indices[-1] + low, min(indices[-1] + high, candidate))
+                )
+            return indices
+
         if word_len == 1:
             return [0]
 
@@ -528,12 +552,7 @@ class MazeBoardGenerator:
             wall_count = min(len(candidates), self.config.max_walls, target)
             open_edges = self.grid_edges - set(candidates[:wall_count])
 
-            indices = [0]
-            for remaining in range(gaps - 1, -1, -1):
-                distance = total - 1 - indices[-1]
-                low = max(1, distance - remaining * max_step)
-                high = min(max_step, distance - remaining)
-                indices.append(indices[-1] + self.random.randint(low, high))
+            indices = self._choose_letter_indices(total, len(self.word))
             letters = self._build_letter_map(path, indices)
             if (
                 count_solutions(self.cells, open_edges, path[0], letters, self.word)
